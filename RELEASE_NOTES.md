@@ -1,6 +1,25 @@
 # Release Notes
 
-## v2.6.7 (Latest)
+## v2.6.12 (Latest)
+
+### Fixes
+
+- **WebSocket reconnect never gives up**: the socket pool stopped redialing after 5 failed
+  attempts (about 80s of backoff), and nothing retried after that. A long-running server
+  stayed disconnected (unmetered, or 503 when failing closed) after any ledger-ws outage
+  longer than that, for example a slow deploy. Each pool slot now redials with capped
+  exponential backoff (5s up to 60s, plus jitter) until it reconnects or the client is closed.
+- **No more reconnect churn after a server close**: a close frame used to start two reconnects
+  for the same slot. The second one tore down the connection the first had just opened, which
+  started another, so the client reconnected about once a second forever. Only one reconnect
+  per slot runs at a time now, and signals from a connection that was already replaced are
+  ignored.
+- **Safety net**: a watchdog checks the pool every 30s and redials any slot that is down, and a
+  send with no live connection triggers the redial right away. A failed ping now closes the
+  connection immediately instead of waiting up to 60s for the read deadline.
+- `Close()` / `Destroy()` now also stop all reconnect attempts.
+
+## v2.6.7
 
 ### Features
 

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	mrand "math/rand/v2"
 	"os"
 	"sync"
 	"time"
@@ -18,17 +19,23 @@ const (
 	defaultWSURL    = "wss://api.usageflow.io/ws"
 	defaultPoolSize = 5
 	maxPoolSize     = 5
-	reconnectDelay  = 5 * time.Second
+	// reconnectDelay is the first wait before redialing a dropped connection; each failed dial
+	// doubles it up to maxReconnectBackoff. Reconnecting never gives up: a long-lived server
+	// must recover from an outage of any length (ledger-ws deploy, network blip, droplet reboot).
+	reconnectDelay      = 5 * time.Second
+	maxReconnectBackoff = 60 * time.Second
+	// watchdogPeriod is how often every pool slot is checked and redialed if it is down — a
+	// safety net for any disconnect path that did not schedule its own reconnect.
+	watchdogPeriod = 30 * time.Second
 	// requestTimeout must tolerate a cold identity's hot-state lookup, not just the steady-state
 	// path: observed 2.1s on the first request_for_allocation right after a client reconnect
 	// (hot_state_load_ms + identity_metadata_ms + policy lookups all miss cache at once), vs.
 	// ~0.4s once warm. 2s clipped that cold case by ~100ms and failed every request immediately
 	// after a deploy.
-	requestTimeout    = 5 * time.Second
-	pingPeriod        = 30 * time.Second
-	pongWait          = 60 * time.Second
-	writeWait         = 10 * time.Second
-	maxReconnectTries = 5
+	requestTimeout = 5 * time.Second
+	pingPeriod     = 30 * time.Second
+	pongWait       = 60 * time.Second
+	writeWait      = 10 * time.Second
 )
 
 // PooledConnection represents a single WebSocket connection in the pool
@@ -51,6 +58,19 @@ type UsageFlowSocketManager struct {
 	connectionMutex sync.Mutex
 	apiKey          string
 	mu              sync.RWMutex
+
+	// Reconnect state, guarded by mu. reconnecting holds the slots with a reconnect loop
+	// running, so concurrent disconnect signals for one slot start a single loop.
+	reconnecting map[int]bool
+	closed       bool
+	stopOnce     sync.Once
+	closeOnce    sync.Once
+	stopCh       chan struct{}
+
+	// Timings, copied from the package constants at construction (tests shrink them).
+	baseDelay  time.Duration
+	maxBackoff time.Duration
+	watchEvery time.Duration
 }
 
 // NewUsageFlowSocketManager creates a new WebSocket manager instance
@@ -61,6 +81,10 @@ func NewUsageFlowSocketManager(apiKey string, poolSize ...int) *UsageFlowSocketM
 // NewUsageFlowSocketManagerWithURL is NewUsageFlowSocketManager with an explicit
 // WebSocket URL; an empty wsURL falls back to the default.
 func NewUsageFlowSocketManagerWithURL(apiKey, wsURL string, poolSize ...int) *UsageFlowSocketManager {
+	return newManager(apiKey, wsURL, reconnectDelay, maxReconnectBackoff, watchdogPeriod, poolSize...)
+}
+
+func newManager(apiKey, wsURL string, baseDelay, maxBackoff, watchEvery time.Duration, poolSize ...int) *UsageFlowSocketManager {
 	if wsURL == "" {
 		wsURL = defaultWSURL
 	}
@@ -73,10 +97,15 @@ func NewUsageFlowSocketManagerWithURL(apiKey, wsURL string, poolSize ...int) *Us
 	}
 
 	socket := &UsageFlowSocketManager{
-		connections: make([]*PooledConnection, 0),
-		wsURL:       wsURL,
-		poolSize:    size,
-		apiKey:      apiKey,
+		connections:  make([]*PooledConnection, 0),
+		wsURL:        wsURL,
+		poolSize:     size,
+		apiKey:       apiKey,
+		reconnecting: make(map[int]bool),
+		stopCh:       make(chan struct{}),
+		baseDelay:    baseDelay,
+		maxBackoff:   maxBackoff,
+		watchEvery:   watchEvery,
 	}
 
 	// Tests / local offline mode: skip dialing so suites don't hang on reconnect loops.
@@ -85,6 +114,7 @@ func NewUsageFlowSocketManagerWithURL(apiKey, wsURL string, poolSize ...int) *Us
 	}
 
 	socket.Connect()
+	go socket.watchdog()
 	return socket
 }
 
@@ -154,12 +184,9 @@ func (m *UsageFlowSocketManager) Connect() error {
 	m.connections = successful
 	m.mu.Unlock()
 
-	// Retry failed connections in background
+	// Retry failed connections in background (until they succeed or the manager is closed)
 	for _, index := range failed {
-		go func(idx int) {
-			time.Sleep(reconnectDelay)
-			m.reconnectConnectionWithRetry(idx, 0)
-		}(index)
+		m.scheduleReconnect(index, nil)
 	}
 
 	return nil
@@ -201,28 +228,23 @@ func (m *UsageFlowSocketManager) createConnection(index int) (*PooledConnection,
 	// Set initial read deadline
 	conn.SetReadDeadline(time.Now().Add(pongWait))
 
+	// A server close frame only marks the connection down and echoes the close (as the
+	// default handler does). ReadMessage then returns an error and handleMessages owns the
+	// reconnect — scheduling one here too used to start a second reconnect that tore down
+	// the freshly redialed connection, looping forever.
+	conn.SetCloseHandler(func(code int, text string) error {
+		pooledConn.mu.Lock()
+		pooledConn.connected = false
+		pooledConn.mu.Unlock()
+		_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(code, ""), time.Now().Add(writeWait))
+		return nil
+	})
+
 	// Start message handler goroutine
 	go m.handleMessages(pooledConn)
 
 	// Start ping goroutine
 	go m.pingConnection(pooledConn)
-
-	// Set up close handler
-	conn.SetCloseHandler(func(code int, text string) error {
-		pooledConn.mu.Lock()
-		pooledConn.connected = false
-		pooledConn.mu.Unlock()
-
-		// Attempt to reconnect after a delay
-		go func() {
-			time.Sleep(reconnectDelay)
-			if m.apiKey != "" {
-				m.reconnectConnectionWithRetry(index, 0)
-			}
-		}()
-
-		return nil
-	})
 
 	return pooledConn, nil
 }
@@ -236,15 +258,13 @@ func (m *UsageFlowSocketManager) handleMessages(conn *PooledConnection) {
 		for id := range conn.messageHandlers {
 			delete(conn.messageHandlers, id)
 		}
+		if conn.ws != nil {
+			conn.ws.Close()
+		}
 		conn.mu.Unlock()
 
-		// Trigger reconnection when read fails (server restart, network issue, etc.)
-		go func() {
-			time.Sleep(reconnectDelay)
-			if m.apiKey != "" {
-				m.reconnectConnectionWithRetry(conn.index, 0)
-			}
-		}()
+		// Read failed (server restart, network issue, missed pongs, ...): redial this slot.
+		m.scheduleReconnect(conn.index, conn)
 	}()
 
 	for {
@@ -256,20 +276,10 @@ func (m *UsageFlowSocketManager) handleMessages(conn *PooledConnection) {
 		ws := conn.ws
 		conn.mu.RUnlock()
 
-		// Read message
+		// Any read error (pong timeout, close frame, network failure) ends this connection;
+		// the deferred block above schedules the reconnect.
 		_, message, err := ws.ReadMessage()
 		if err != nil {
-			// Check if it's a timeout - this means pong wasn't received
-			if netErr, ok := err.(interface{ Timeout() bool }); ok && netErr.Timeout() {
-				// Read deadline expired - connection is likely dead
-				return
-			}
-			// Check if it's a close error
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
-				// Connection lost, will trigger reconnection in defer
-				return
-			}
-			// For other errors, also trigger reconnection
 			return
 		}
 
@@ -309,30 +319,87 @@ func (m *UsageFlowSocketManager) handleMessages(conn *PooledConnection) {
 	}
 }
 
-// reconnectConnection attempts to reconnect a specific connection
-func (m *UsageFlowSocketManager) reconnectConnection(index int) {
-	m.reconnectConnectionWithRetry(index, 0)
+// slotLocked returns the pooled connection for index, or nil. Caller holds m.mu.
+func (m *UsageFlowSocketManager) slotLocked(index int) *PooledConnection {
+	for _, conn := range m.connections {
+		if conn.index == index {
+			return conn
+		}
+	}
+	return nil
 }
 
-// reconnectConnectionWithRetry attempts to reconnect with exponential backoff
-func (m *UsageFlowSocketManager) reconnectConnectionWithRetry(index int, attempt int) {
-	if attempt >= maxReconnectTries {
-		// Max retries reached, give up for now
-		// Will retry on next connection attempt
+// scheduleReconnect starts the reconnect loop for a pool slot unless one is already running
+// or the manager is closed. from is the connection that reported the disconnect; if the slot
+// already holds a different connection, the signal is stale (that connection was replaced)
+// and is ignored. from == nil means "make sure this slot is up" (watchdog, failed dial).
+func (m *UsageFlowSocketManager) scheduleReconnect(index int, from *PooledConnection) {
+	if m.apiKey == "" {
 		return
 	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.reconnecting[index] {
+		return
+	}
+	if from != nil && m.slotLocked(index) != from {
+		return
+	}
+	if m.reconnecting == nil {
+		m.reconnecting = make(map[int]bool)
+	}
+	m.reconnecting[index] = true
+	go m.reconnectLoop(index)
+}
 
+// reconnectLoop redials a slot with capped exponential backoff and jitter until it succeeds
+// or the manager is closed. It never gives up.
+func (m *UsageFlowSocketManager) reconnectLoop(index int) {
+	defer func() {
+		m.mu.Lock()
+		delete(m.reconnecting, index)
+		m.mu.Unlock()
+	}()
+
+	base, maxBackoff := m.baseDelay, m.maxBackoff
+	if base <= 0 {
+		base = reconnectDelay
+	}
+	if maxBackoff < base {
+		maxBackoff = maxReconnectBackoff
+	}
+
+	delay := base
+	for {
+		// Up to +20% jitter so a fleet of clients doesn't redial a restarted server in lockstep.
+		wait := delay + time.Duration(mrand.Int64N(int64(delay)/5+1))
+		select {
+		case <-m.stop():
+			return
+		case <-time.After(wait):
+		}
+		if m.reconnectOnce(index) {
+			return
+		}
+		delay *= 2
+		if delay > maxBackoff {
+			delay = maxBackoff
+		}
+	}
+}
+
+// reconnectOnce replaces the slot's connection with a freshly dialed one. It reports true
+// when the slot no longer needs a reconnect (dialed successfully, or the manager closed).
+func (m *UsageFlowSocketManager) reconnectOnce(index int) bool {
 	m.connectionMutex.Lock()
 	defer m.connectionMutex.Unlock()
 
-	m.mu.RLock()
-	var existingConn *PooledConnection
-	for _, conn := range m.connections {
-		if conn.index == index {
-			existingConn = conn
-			break
-		}
+	if m.isClosed() {
+		return true
 	}
+
+	m.mu.RLock()
+	existingConn := m.slotLocked(index)
 	m.mu.RUnlock()
 
 	if existingConn != nil {
@@ -348,24 +415,20 @@ func (m *UsageFlowSocketManager) reconnectConnectionWithRetry(index int, attempt
 		existingConn.mu.Unlock()
 	}
 
-	// Create new connection
 	newConn, err := m.createConnection(index)
 	if err != nil {
-		// Retry with exponential backoff
-		backoff := reconnectDelay * time.Duration(1<<uint(attempt))
-		if backoff > 60*time.Second {
-			backoff = 60 * time.Second
-		}
-		go func() {
-			time.Sleep(backoff)
-			if m.apiKey != "" {
-				m.reconnectConnectionWithRetry(index, attempt+1)
-			}
-		}()
-		return
+		return false
 	}
 
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		newConn.mu.Lock()
+		newConn.connected = false
+		newConn.ws.Close()
+		newConn.mu.Unlock()
+		return true
+	}
 	// Replace or add the connection
 	found := false
 	for i, conn := range m.connections {
@@ -378,7 +441,59 @@ func (m *UsageFlowSocketManager) reconnectConnectionWithRetry(index int, attempt
 	if !found {
 		m.connections = append(m.connections, newConn)
 	}
-	m.mu.Unlock()
+	return true
+}
+
+// ensureConnecting schedules a reconnect for every pool slot that is not connected.
+func (m *UsageFlowSocketManager) ensureConnecting() {
+	for i := 0; i < m.poolSize; i++ {
+		m.mu.RLock()
+		conn := m.slotLocked(i)
+		healthy := false
+		if conn != nil {
+			conn.mu.RLock()
+			healthy = conn.connected
+			conn.mu.RUnlock()
+		}
+		m.mu.RUnlock()
+		if !healthy {
+			m.scheduleReconnect(i, nil)
+		}
+	}
+}
+
+// watchdog periodically re-arms reconnects for any slot that is down, so a disconnect that
+// slipped past the event-driven path can never leave the pool dead for good.
+func (m *UsageFlowSocketManager) watchdog() {
+	every := m.watchEvery
+	if every <= 0 {
+		every = watchdogPeriod
+	}
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-m.stop():
+			return
+		case <-ticker.C:
+			m.ensureConnecting()
+		}
+	}
+}
+
+func (m *UsageFlowSocketManager) stop() <-chan struct{} {
+	m.stopOnce.Do(func() {
+		if m.stopCh == nil {
+			m.stopCh = make(chan struct{})
+		}
+	})
+	return m.stopCh
+}
+
+func (m *UsageFlowSocketManager) isClosed() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.closed
 }
 
 // pingConnection sends periodic ping messages to keep the connection alive.
@@ -396,7 +511,10 @@ func (m *UsageFlowSocketManager) pingConnection(conn *PooledConnection) {
 		conn.ws.SetWriteDeadline(time.Now().Add(writeWait))
 		err := conn.ws.WriteMessage(websocket.PingMessage, nil)
 		if err != nil {
+			// Closing wakes the reader immediately, which schedules the reconnect, instead of
+			// leaving a half-dead connection until the read deadline expires.
 			conn.connected = false
+			conn.ws.Close()
 			conn.mu.Unlock()
 			return
 		}
@@ -462,6 +580,8 @@ func (m *UsageFlowSocketManager) getConnection() *PooledConnection {
 func (m *UsageFlowSocketManager) SendAsync(payload *UsageFlowSocketMessage) (*UsageFlowSocketResponse, error) {
 	conn := m.getConnection()
 	if conn == nil {
+		// No live connection: make sure every dead slot is redialing (no-op when already).
+		m.ensureConnecting()
 		return nil, errors.New("WebSocket not connected")
 	}
 
@@ -472,6 +592,7 @@ func (m *UsageFlowSocketManager) SendAsync(payload *UsageFlowSocketMessage) (*Us
 func (m *UsageFlowSocketManager) Send(payload *UsageFlowSocketMessage) error {
 	conn := m.getConnection()
 	if conn == nil {
+		m.ensureConnecting()
 		return errors.New("WebSocket not connected")
 	}
 
@@ -598,10 +719,14 @@ func (m *UsageFlowSocketManager) IsConnected() bool {
 	return false
 }
 
-// Close closes all WebSocket connections
+// Close closes all WebSocket connections and stops reconnecting. A closed manager stays closed.
 func (m *UsageFlowSocketManager) Close() {
+	m.stop() // ensure stopCh exists
+	m.closeOnce.Do(func() { close(m.stopCh) })
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.closed = true
 
 	for _, conn := range m.connections {
 		conn.mu.Lock()
