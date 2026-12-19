@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/instrument"
@@ -22,6 +23,8 @@ func main() {
 	switch os.Args[1] {
 	case "go":
 		os.Exit(runGo(os.Args[2:]))
+	case "codex":
+		os.Exit(runCodex(os.Args[2:]))
 	case "help", "-h", "--help":
 		printUsage()
 	default:
@@ -39,10 +42,38 @@ Instrument customer packages at build time (JS/Python-style call chains without 
   usageflow go build ./cmd/server
   usageflow go test ./...
 
+Connect and launch Codex with the separately installed usageflow-codex companion:
+
+  usageflow codex
+  usageflow codex status
+  usageflow codex disconnect
+
 Runtime: use Gin middleware.RequestInterceptor() so request context + report_call_chain work.
 
 v1 instruments functions whose first parameter is context.Context or *gin.Context.
 `)
+}
+
+func runCodex(args []string) int {
+	self, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "usageflow: could not locate the CLI directory")
+		return 1
+	}
+	name := "usageflow-codex" + filepath.Ext(self)
+	path := filepath.Join(filepath.Dir(self), name)
+	cmd := exec.Command(path, args...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		if exit, ok := err.(*exec.ExitError); ok {
+			return exit.ExitCode()
+		}
+		fmt.Fprintf(os.Stderr, "usageflow: could not start %s. Install it beside the usageflow executable.\n", name)
+		return 1
+	}
+	return 0
 }
 
 func runGo(args []string) int {

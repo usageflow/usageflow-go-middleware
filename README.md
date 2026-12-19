@@ -101,6 +101,10 @@ Pass `context.Context` from the Gin request into service functions. Function
 visibility currently covers functions in your module whose first parameter is
 `context.Context` or `*gin.Context`.
 
+## Codex CLI preview
+
+See the [UsageFlow for Codex setup guide](cmd/usageflow-codex/README.md) for Homebrew installation and account connection.
+
 ## Runtime behavior
 
 - A disconnected UsageFlow service does not stop your handler; metering is
