@@ -27,6 +27,9 @@ import (
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
 
+// buildVersion is set at release time with -ldflags "-X main.buildVersion=...".
+var buildVersion string
+
 const defaultUpstream = "https://api.anthropic.com"
 const defaultServer = "wss://api.usageflow.io/ws"
 
@@ -144,9 +147,12 @@ func run() error {
 	}
 	flag.Parse()
 	if *showVersion {
-		version := "(devel)"
-		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
-			version = info.Main.Version
+		version := buildVersion
+		if version == "" {
+			version = "(devel)"
+			if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+				version = info.Main.Version
+			}
 		}
 		fmt.Printf("usageflow-claude %s\n", version)
 		return nil

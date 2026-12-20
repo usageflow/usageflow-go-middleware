@@ -1,6 +1,15 @@
 # Release Notes
 
-## v2.6.12 (Latest)
+## v2.7.0 (Latest)
+
+### Features
+
+- **`usageflow-claude`**: run Claude Code through UsageFlow so every model request is checked
+  against policy and metered. Also available as `usageflow claude`.
+- **`usageflow-codex`** and **`usageflow-claude`** install with Homebrew:
+  `brew install usageflow/tap/usageflow-claude` or `brew install usageflow/tap/usageflow-codex`.
+
+## v2.6.12
 
 ### Fixes
 

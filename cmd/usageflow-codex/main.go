@@ -26,6 +26,9 @@ import (
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
 
+// buildVersion is set at release time with -ldflags "-X main.buildVersion=...".
+var buildVersion string
+
 const tokenEnv = "USAGEFLOW_CODEX_BRIDGE_TOKEN"
 
 // The child processes need only their normal Codex login. The UsageFlow key stays in Go.
@@ -66,9 +69,12 @@ func run() error {
 	}
 	flag.Parse()
 	if *showVersion {
-		version := "(devel)"
-		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
-			version = info.Main.Version
+		version := buildVersion
+		if version == "" {
+			version = "(devel)"
+			if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+				version = info.Main.Version
+			}
 		}
 		fmt.Printf("usageflow-codex %s\n", version)
 		return nil
