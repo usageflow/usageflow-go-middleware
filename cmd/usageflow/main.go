@@ -24,7 +24,9 @@ func main() {
 	case "go":
 		os.Exit(runGo(os.Args[2:]))
 	case "codex":
-		os.Exit(runCodex(os.Args[2:]))
+		os.Exit(runCompanion("usageflow-codex", os.Args[2:]))
+	case "claude":
+		os.Exit(runCompanion("usageflow-claude", os.Args[2:]))
 	case "help", "-h", "--help":
 		printUsage()
 	default:
@@ -48,19 +50,25 @@ Connect and launch Codex with the separately installed usageflow-codex companion
   usageflow codex status
   usageflow codex disconnect
 
+Connect and launch Claude Code with the separately installed usageflow-claude companion:
+
+  usageflow claude
+  usageflow claude status
+  usageflow claude disconnect
+
 Runtime: use Gin middleware.RequestInterceptor() so request context + report_call_chain work.
 
 v1 instruments functions whose first parameter is context.Context or *gin.Context.
 `)
 }
 
-func runCodex(args []string) int {
+func runCompanion(base string, args []string) int {
 	self, err := os.Executable()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "usageflow: could not locate the CLI directory")
 		return 1
 	}
-	name := "usageflow-codex" + filepath.Ext(self)
+	name := base + filepath.Ext(self)
 	path := filepath.Join(filepath.Dir(self), name)
 	cmd := exec.Command(path, args...)
 	cmd.Stdin = os.Stdin
