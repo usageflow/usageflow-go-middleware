@@ -1,5 +1,5 @@
 class Usageflow < Formula
-  desc "UsageFlow CLI for Codex and Claude Code policy and Go instrumentation"
+  desc "CLI for Codex and Claude Code policy checks and Go instrumentation"
   homepage "https://usageflow.io"
   head "https://github.com/usageflow/usageflow-go-middleware.git", branch: "main"
 
