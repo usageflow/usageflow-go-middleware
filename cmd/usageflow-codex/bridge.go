@@ -197,9 +197,9 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 	if tid == "" || !hasID(r.ID) {
 		return b.reject(r.ID, "invalid turn/start")
 	}
-	// Reject extra standalone tool-output turns, which do not fit this first POC's accounting.
+	// Reject extra standalone tool-output turns, which do not fit this version's accounting.
 	if len(params["toolOutput"]) > 0 && string(params["toolOutput"]) != "null" {
-		return b.reject(r.ID, "standalone tool-output turns are not supported by this POC")
+		return b.reject(r.ID, "standalone tool-output turns are not supported by this version")
 	}
 	b.mu.Lock()
 	t, ok := b.threads[tid]

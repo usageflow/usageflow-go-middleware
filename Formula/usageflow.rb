@@ -6,17 +6,11 @@ class Usageflow < Formula
   depends_on "go" => :build
   depends_on :macos
 
-  resource "usageflow-claude" do
-    url "https://github.com/usageflow/claude.git", branch: "main"
-  end
-
   def install
     ENV["CGO_ENABLED"] = "1"
     system "go", "build", "-trimpath", "-o", bin/"usageflow", "./cmd/usageflow"
     system "go", "build", "-trimpath", "-o", bin/"usageflow-codex", "./cmd/usageflow-codex"
-    resource("usageflow-claude").stage do
-      system "go", "build", "-trimpath", "-o", bin/"usageflow-claude", "."
-    end
+    system "go", "build", "-trimpath", "-o", bin/"usageflow-claude", "./cmd/usageflow-claude"
   end
 
   test do

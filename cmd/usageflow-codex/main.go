@@ -88,7 +88,7 @@ func run() error {
 		return errors.New("UsageFlow URL must be wss://, or ws:// on a numeric loopback address for tests")
 	}
 	if os.Getenv("USAGEFLOW_DISABLE_WS") == "1" {
-		return errors.New("USAGEFLOW_DISABLE_WS is enabled; this POC requires a real UsageFlow connection")
+		return errors.New("USAGEFLOW_DISABLE_WS is enabled; this command requires a real UsageFlow connection")
 	}
 	path, err := exec.LookPath(*binary)
 	if err != nil {
