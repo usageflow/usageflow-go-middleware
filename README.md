@@ -209,3 +209,12 @@ credits, err := client.Credits(ctx, vibe.CreditsRequest{Identity: "cust_acme", W
   Anthropic `image`/`tool_use`/`tool_result` blocks), so `Chat`/`Stream` can carry multi-modal
   input and multi-round tool calling. The dedicated JS-SDK-style `image`, `speak`, `transcribe`,
   `moderate` and `batch` helper methods are not yet ported.
+
+### Vibe Tool Activity
+
+Open **Tool Activity** in a Vibe transaction to see tool names, observed calls,
+provider-reported results where available, and byte counts. The Go chat client
+accepts `ChatRequest.ToolSessionID` for a session you manage. Set
+`ChatRequest.ProxyMetered` when `Options.AnthropicBaseURL` or
+`Options.OpenAIBaseURL` points to an existing Vibe gateway that owns policy
+checks and metering for the call. On SDK versions with structured Anthropic messages, Tool Activity also records observed results and explicit failures.

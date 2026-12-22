@@ -330,6 +330,13 @@ func (c *Client) reserveChat(req *ChatRequest) (*chatReservation, error) {
 	if maxTokens <= 0 {
 		maxTokens = defaultMaxOutputTokens
 	}
+	if req.ProxyMetered {
+		if (req.Provider == ProviderAnthropic && c.opts.AnthropicBaseURL == defaultAnthropicURL) ||
+			(req.Provider == ProviderOpenAI && c.opts.OpenAIBaseURL == defaultOpenAIURL) {
+			return nil, errors.New("usageflow vibe: ProxyMetered requires a Vibe gateway base URL")
+		}
+		return &chatReservation{effective: req, maxTokens: maxTokens}, nil
+	}
 	contents := make([]string, len(req.Messages))
 	for i, m := range req.Messages {
 		contents[i] = contentText(m.Content)
@@ -365,13 +372,17 @@ func (c *Client) reserveChat(req *ChatRequest) (*chatReservation, error) {
 // fire-and-forget, a server-side rejection of it can no longer be observed here.
 func (c *Client) settleChat(orig *ChatRequest, cr *chatReservation, res *ChatResult, start time.Time, method string) {
 	res.RequestedModel = orig.Model
+	if cr.reservation == nil {
+		return
+	}
 	res.VibePolicy = cr.policy
 	actual := res.Usage.InputTokens + res.Usage.OutputTokens
 	url := fmt.Sprintf("vibe:%s:%s:%s", method, cr.effective.Provider, res.Model)
-	err := c.settle(cr.reservation, float64(actual), map[string]any{
+	meta := map[string]any{
 		"url": url, "rawUrl": url,
 		"model": res.Model, "requestedModel": orig.Model, "provider": string(cr.effective.Provider),
 		"requestDuration": time.Since(start).Milliseconds(),
+		"workflowId":      orig.Workflow,
 		"functionCalls": []any{map[string]any{
 			"funcName": fmt.Sprintf("%s.%s", cr.effective.Provider, method),
 			"filePath": "usageflow-go-middleware/pkg/vibe",
@@ -381,7 +392,11 @@ func (c *Client) settleChat(orig *ChatRequest, cr *chatReservation, res *ChatRes
 				"total_tokens":      actual,
 			},
 		}},
-	})
+	}
+	if batch := toolObservations(cr.effective, res, start); batch != nil {
+		meta["toolTelemetry"] = batch
+	}
+	err := c.settle(cr.reservation, float64(actual), meta)
 	if err != nil {
 		log.Printf("usageflow vibe: %s() settlement failed for allocation %s: %v", method, cr.allocationID, err)
 	}

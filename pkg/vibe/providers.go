@@ -482,6 +482,7 @@ func (c *Client) streamAnthropic(ctx context.Context, r *ChatRequest, maxTokens 
 		switch str(ev["type"]) {
 		case "message_start":
 			msg, _ := ev["message"].(map[string]any)
+			res.toolResponseID = str(msg["id"])
 			if m := str(msg["model"]); m != "" {
 				res.Model = m
 			}
@@ -554,6 +555,9 @@ func (c *Client) streamOpenAI(ctx context.Context, r *ChatRequest, maxTokens int
 		var ev map[string]any
 		if json.Unmarshal([]byte(data), &ev) != nil {
 			return nil
+		}
+		if id := str(ev["id"]); id != "" {
+			res.toolResponseID = id
 		}
 		if m := str(ev["model"]); m != "" {
 			res.Model = m

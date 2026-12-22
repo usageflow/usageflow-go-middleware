@@ -46,6 +46,10 @@ type ChatRequest struct {
 	// Tools / ToolChoice are passed through untouched to the provider.
 	Tools      []any
 	ToolChoice any
+	// ToolSessionID correlates observations within a caller-managed session.
+	ToolSessionID string
+	// ProxyMetered delegates reservation and settlement to the configured Vibe gateway.
+	ProxyMetered bool
 	// OutputConfig is passed through untouched as Anthropic's output_config (e.g. {"effort":
 	// "low", "format": {"type": "json_schema", "schema": {...}}} for forced structured output).
 	// Ignored by the OpenAI dispatch path.
@@ -87,6 +91,7 @@ type ChatResult struct {
 	ToolCalls      []ToolCall      `json:"toolCalls,omitempty"`
 	VibePolicy     *PolicyDecision `json:"vibePolicy,omitempty"`
 	Raw            map[string]any  `json:"raw"`
+	toolResponseID string
 }
 
 // EmbedRequest describes a metered OpenAI embeddings call.
