@@ -24,6 +24,10 @@ func TestPairingClientExchangeAndRevoke(t *testing.T) {
 			if r.Method != http.MethodPost {
 				t.Error("start must use POST")
 			}
+			var body map[string]string
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["tool"] != "claude" {
+				t.Error("start must identify Claude Code")
+			}
 			_ = json.NewEncoder(w).Encode(deviceAuthorization{deviceCode, "CODE-TEST", 15, 1})
 		case "/exchange":
 			var input map[string]string

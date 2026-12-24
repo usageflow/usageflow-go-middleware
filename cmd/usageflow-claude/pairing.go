@@ -101,7 +101,7 @@ func (p pairingClient) request(ctx context.Context, method, path, key string, in
 
 func (p pairingClient) start(ctx context.Context) (deviceAuthorization, error) {
 	var authorization deviceAuthorization
-	status, err := p.request(ctx, http.MethodPost, "/start", "", nil, &authorization)
+	status, err := p.request(ctx, http.MethodPost, "/start", "", map[string]string{"tool": "claude"}, &authorization)
 	if err != nil {
 		return deviceAuthorization{}, err
 	}
