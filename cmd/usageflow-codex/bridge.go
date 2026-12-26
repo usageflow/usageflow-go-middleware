@@ -566,7 +566,8 @@ func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p polic
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer conn.Close()
-	cmd := exec.CommandContext(ctx, binary, "app-server", "--listen", "stdio://")
+	args := append([]string{"app-server"}, addVibeHooks(ctx, binary, nil)...)
+	cmd := exec.CommandContext(ctx, binary, append(args, "--listen", "stdio://")...)
 	cmd.Env = childEnv()
 	cmd.Stderr = io.Discard
 	stdin, err := cmd.StdinPipe()
