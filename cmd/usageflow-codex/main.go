@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/selfupdate"
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
 
@@ -79,6 +80,7 @@ func run() error {
 		fmt.Printf("usageflow-codex %s\n", version)
 		return nil
 	}
+	selfupdate.Offer("usageflow-codex", buildVersion)
 	if *reserve <= 0 || *hold <= 0 {
 		return errors.New("reserve-tokens and hold must be positive")
 	}

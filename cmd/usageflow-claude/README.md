@@ -49,3 +49,7 @@ usageflow-claude
   Unit tests use a fake Anthropic SSE upstream and a fake policy.
 - No model rewriting by policy. Hold sizing is a flat `--reserve-tokens` estimate; a failed settle leaves the hold to expire.
 - `usageflow claude` dispatch in `usageflow-go-middleware/cmd/usageflow` is not added; today run `usageflow-claude` directly.
+
+## Updates
+
+For Homebrew installs, `usageflow-claude` checks once a day for a newer release and asks `Update now? [Y/n]` before starting. Yes runs `brew update` and `brew upgrade`, then restarts with the same arguments. The question is only asked in an interactive terminal. Set `USAGEFLOW_NO_UPDATE_CHECK=1` to turn the check off.

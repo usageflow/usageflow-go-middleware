@@ -19,11 +19,13 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/selfupdate"
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
 
@@ -156,6 +158,10 @@ func run() error {
 		}
 		fmt.Printf("usageflow-claude %s\n", version)
 		return nil
+	}
+	// Print mode is used by scripts, which must not be stopped by a question.
+	if !slices.Contains(flag.Args(), "-p") && !slices.Contains(flag.Args(), "--print") {
+		selfupdate.Offer("usageflow-claude", buildVersion)
 	}
 	if *reserve <= 0 || *hold <= 0 {
 		return errors.New("reserve-tokens and hold must be positive")

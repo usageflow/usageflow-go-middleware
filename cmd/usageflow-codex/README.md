@@ -35,3 +35,7 @@ usageflow codex --version
 The standalone `usageflow-codex` command also supports the existing manual test configuration using `USAGEFLOW_API_KEY`, `USAGEFLOW_WORKFLOW`, and `USAGEFLOW_IDENTITY`. Keep the key in your local environment.
 
 The bridge evaluates UsageFlow policy for normal interactive turns. It measures usage across each supported turn, and a reservation is an estimate. Start a new conversation for the preview. Some internal Codex activities and resumed threads are outside the preview's supported metering.
+
+## Updates
+
+For Homebrew installs, `usageflow-codex` checks once a day for a newer release and asks `Update now? [Y/n]` before starting. Yes runs `brew update` and `brew upgrade`, then restarts with the same arguments. The question is only asked in an interactive terminal. Set `USAGEFLOW_NO_UPDATE_CHECK=1` to turn the check off.
