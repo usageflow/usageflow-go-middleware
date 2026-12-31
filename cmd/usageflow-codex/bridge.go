@@ -39,6 +39,7 @@ type threadState struct {
 	Model, Effort, Provider string
 	Total                   tokens
 	BaselineKnown           bool
+	Fresh                   bool // new interactive thread that has had no turn: only then is a prompt the first
 }
 type activeTurn struct {
 	Allocation                  *allocation
@@ -60,10 +61,13 @@ type bridge struct {
 	clientRequests map[string]string
 	threads        map[string]*threadState
 	active         map[string]*activeTurn
+	prompts        *promptSender // nil unless session classification is on
+	tui            bool          // the client said it is the interactive Codex TUI
+	pendingFresh   map[string]bool
 }
 
 func newBridge(ctx context.Context, conn *websocket.Conn, stdin io.Writer, p policyClient, logger *log.Logger) *bridge {
-	return &bridge{ctx: ctx, conn: conn, stdin: stdin, policy: p, logger: logger, internal: map[string]chan rpc{}, internalPrefix: "uf-" + uuid.NewString() + "-", clientRequests: map[string]string{}, threads: map[string]*threadState{}, active: map[string]*activeTurn{}}
+	return &bridge{ctx: ctx, conn: conn, stdin: stdin, policy: p, logger: logger, internal: map[string]chan rpc{}, internalPrefix: "uf-" + uuid.NewString() + "-", clientRequests: map[string]string{}, threads: map[string]*threadState{}, active: map[string]*activeTurn{}, pendingFresh: map[string]bool{}}
 }
 
 func (b *bridge) upstream(data []byte) error {
@@ -206,6 +210,7 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 	var state threadState
 	if ok {
 		state = *t
+		t.Fresh = false
 	}
 	_, busy := b.active[tid]
 	b.mu.Unlock()
@@ -238,6 +243,9 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 	plan, err := b.account()
 	if err != nil {
 		return b.reject(r.ID, err.Error())
+	}
+	if b.prompts != nil && sessionID.MatchString(tid) {
+		requested.Session = tid
 	}
 	requested.Plan = plan
 	requested.Quota = b.quota()
@@ -292,6 +300,9 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 		b.logger.Printf("allocation=%s forwarding failed; hold will expire", a.ID)
 		return err
 	}
+	if state.Fresh {
+		b.prompts.offer(tid, r.Params)
+	}
 	return nil
 }
 
@@ -330,7 +341,10 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 		if method == "thread/start" || method == "thread/resume" || method == "thread/fork" {
 			var res struct {
 				Thread struct {
-					ID string `json:"id"`
+					ID     string `json:"id"`
+					Source string `json:"threadSource"`
+					Forked string `json:"forkedFromId"`
+					Parent string `json:"parentThreadId"`
 				} `json:"thread"`
 				Model    string `json:"model"`
 				Provider string `json:"modelProvider"`
@@ -343,6 +357,13 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 					prior = &threadState{BaselineKnown: method == "thread/start"}
 					b.threads[res.Thread.ID] = prior
 				}
+				// A resumed or forked thread has history; only a new one is marked.
+				if method != "thread/start" {
+					prior.Fresh = false
+				} else if b.pendingFresh[k] && res.Thread.Source == "user" && res.Thread.Forked == "" && res.Thread.Parent == "" {
+					prior.Fresh = true
+				}
+				delete(b.pendingFresh, k)
 				prior.Model = res.Model
 				prior.Provider = res.Provider
 				prior.Effort = res.Effort
@@ -441,6 +462,7 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 			} `json:"turn"`
 		}
 		if json.Unmarshal(r.Params, &v) == nil {
+			b.prompts.turnEnded(v.ThreadID)
 			b.mu.Lock()
 			a := b.active[v.ThreadID]
 			if a != nil && (a.TurnID == "" || a.TurnID == v.Turn.ID) {
@@ -504,6 +526,7 @@ func (b *bridge) readClient() error {
 			}
 			continue
 		}
+		b.observeClient(r)
 		if r.Method != "" && hasID(r.ID) {
 			switch r.Method {
 			case "thread/start", "thread/resume", "thread/fork":
@@ -517,7 +540,29 @@ func (b *bridge) readClient() error {
 		}
 	}
 }
-func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p policyClient, logger *log.Logger) {
+
+// observeClient notes, from what the client sends, which new threads can still
+// carry a first typed prompt.
+func (b *bridge) observeClient(r rpc) {
+	params := object(r.Params)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	switch r.Method {
+	case "initialize":
+		b.tui = rawString(object(params["clientInfo"])["name"]) == "codex-tui"
+	case "thread/start":
+		// Title and other side threads are ephemeral or have another source.
+		if b.tui && hasID(r.ID) && rawString(params["threadSource"]) == "user" && string(params["ephemeral"]) != "true" {
+			b.pendingFresh[key(r.ID)] = true
+		}
+	case "review/start", "thread/compact/start", "thread/inject_items":
+		if t := b.threads[rawString(params["threadId"])]; t != nil {
+			t.Fresh = false
+		}
+	}
+}
+
+func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p policyClient, prompts *promptSender, logger *log.Logger) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer conn.Close()
@@ -539,6 +584,7 @@ func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p polic
 		return
 	}
 	b := newBridge(ctx, conn, stdin, p, logger)
+	b.prompts = prompts
 	done := make(chan error, 2)
 	go func() { done <- b.readUpstream(stdout) }()
 	go func() { done <- b.readClient() }()

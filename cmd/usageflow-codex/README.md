@@ -23,6 +23,14 @@ On first launch, enter the code from your terminal on the UsageFlow Console appr
 
 Run `usageflow codex status` to verify the connection or `usageflow codex disconnect` to revoke this installation. Use `usageflow codex -- -m <model>` to pass a supported model to Codex. Run `brew uninstall usageflow/preview/usageflow` to remove the preview binaries.
 
+## Session intent (opt-in)
+
+Off unless your account admin turns it on **and** you consent in the Console. The command tells you at
+startup when it is on. The first prompt you type in a new conversation (at most 2048 bytes) is then sent to
+UsageFlow, which sends it to Anthropic to label the session and give it a short title. Later prompts,
+resumed or forked conversations and `codex exec` runs are not sent. Reservations also carry the thread id,
+so the Console can match turns to sessions. Nothing is logged here.
+
 ## Build from source
 
 From the repository root, build and install both commands to the same Go binary directory:

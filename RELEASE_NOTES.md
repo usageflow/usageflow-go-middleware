@@ -1,5 +1,17 @@
 # Release Notes
 
+## Unreleased
+
+### Features
+
+- `usageflow claude` adds a status line that says which model answered and why. Your own status line stays above it.
+- **Session intent** in `usageflow-claude` and `usageflow-codex`: when the account admin and the developer
+  turn it on, the Console shows what each session is for. Off by default.
+- **Model by intent** in `usageflow-claude`: a workflow can use one model for planning and another for
+  implementation. Falls back to the requested model on any failure.
+- **Usage rules now switch the model** in `usageflow-claude`. Earlier releases ignored them, so anyone with a
+  "route to model" rule will start seeing it applied.
+
 ## v2.7.0 (Latest)
 
 ### Features

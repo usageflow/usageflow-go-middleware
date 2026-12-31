@@ -1,0 +1,72 @@
+{
+ "source": "cx1/007",
+ "headers": {
+  "x-codex-turn-metadata": "{\"session_id\": \"sess-0036\", \"thread_id\": \"sess-0036\", \"window_number\": 0, \"request_kind\": \"turn\", \"history_initialization\": \"new\", \"thread_source\": \"user\", \"turn_trigger\": \"exec\"}",
+  "session-id": "sess-0036",
+  "originator": "codex_exec",
+  "user-agent": "codex_exec/0.179.0"
+ },
+ "body": {
+  "input": [
+   {
+    "type": "additional_tools",
+    "role": "developer"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "# AGENTS.md instructions for /proj\n<INSTRUCTIONS>PLACEHOLDER</INSTRUCTIONS>"
+     },
+     {
+      "type": "input_text",
+      "text": "<environment_context>PLACEHOLDER</environment_context>"
+     }
+    ]
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "HUMAN-cx-tool TOOLPLEASE"
+     }
+    ]
+   },
+   {
+    "type": "custom_tool_call"
+   },
+   {
+    "type": "custom_tool_call_output"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

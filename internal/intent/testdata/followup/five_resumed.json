@@ -1,0 +1,79 @@
+{
+ "source": "mock capture, Claude Code 2.1.358",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, cli)",
+  "X-Claude-Code-Session-Id": "sess-0006",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prompt-id": "id-0007",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "assistant",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-caveat>PLACEHOLDER</local-command-caveat>"
+     },
+     {
+      "type": "text",
+      "text": "<command-name>/compact</command-name>\n            <command-message>compact</command-message>\n            <command-args></command-args>"
+     },
+     {
+      "type": "text",
+      "text": "<local-command-stdout>PLACEHOLDER</local-command-stdout>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-four after compact"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "assistant",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "user",
+    "content": "HUMAN-five resumed"
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": true,
+  "session": "sess-0006",
+  "text": "HUMAN-five resumed"
+ }
+}

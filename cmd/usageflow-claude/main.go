@@ -25,6 +25,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/agentflow"
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/intent"
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/selfupdate"
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
@@ -221,7 +223,22 @@ func run() error {
 		return err
 	}
 	defer listener.Close()
-	server := http.Server{Handler: newGateway(upstream, token, pol, http.DefaultTransport, logger), ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 64 << 10}
+	handler := newGateway(upstream, token, pol, http.DefaultTransport, logger)
+	// Off unless UsageFlow says otherwise now, so the notice is never missed.
+	prompts := intent.New(*serverURL, key)
+	prompts.SetWorkflow(*workflow)
+	if prompts.Active() {
+		handler.prompts = prompts
+		fmt.Fprintln(os.Stderr, intent.Notice)
+		if prompts.Routing() {
+			fmt.Fprintln(os.Stderr, intent.RoutingNotice)
+		}
+	}
+	// Claude Code sends the hint headers to Anthropic itself. Another upstream may reject
+	// headers it does not know, so pass them on there only if the user turned them on.
+	_, hintsChosen := os.LookupEnv(agentflow.HintEnv)
+	handler.stripHints = handler.prompts != nil && !hintsChosen && upstream.Hostname() != "api.anthropic.com"
+	server := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 64 << 10}
 	defer server.Close()
 	go func() {
 		if e := server.Serve(listener); e != nil && !errors.Is(e, http.ErrServerClosed) {
@@ -231,10 +248,19 @@ func run() error {
 	}()
 	logger.Printf("gateway listening on %s, upstream %s, workflow %s", listener.Addr(), upstream.Host, *workflow)
 	fmt.Fprintf(os.Stderr, "UsageFlow connected. Metering Claude Code requests via %s\nLog (metadata only): %s\n", listener.Addr(), logfile.Name())
-	cmd := exec.CommandContext(ctx, path, flag.Args()...)
+	args, ownStatusLine := withStatusLine(flag.Args())
+	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = childEnv("http://" + listener.Addr().String() + "/" + token)
+	if handler.prompts != nil && !hintsChosen {
+		// Lets a sub-agent's or compaction request be told apart from a person's.
+		cmd.Env = append(cmd.Env, agentflow.HintEnv+"=1")
+	}
+	if ownStatusLine != "" {
+		cmd.Env = append(cmd.Env, nextStatusLineEnv+"="+ownStatusLine)
+	}
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	err = cmd.Run()
+	handler.prompts.WaitFor(2 * time.Second)
 	// Let in-flight settlements reach UsageFlow before the connection closes.
 	done := make(chan struct{})
 	go func() { pending.Wait(); close(done) }()
@@ -259,6 +285,10 @@ func runCommand() error {
 		return run()
 	}
 	command := os.Args[1]
+	if command == "statusline" { // run by Claude Code, never fails its screen
+		statusLine(os.Stdin, os.Stdout)
+		return nil
+	}
 	switch command {
 	case "connect", "status", "disconnect":
 		if len(os.Args) != 2 {

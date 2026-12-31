@@ -1,0 +1,64 @@
+{
+ "source": "mock capture, Claude Code 2.1.358",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, cli)",
+  "X-Claude-Code-Session-Id": "sess-0006",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prompt-id": "id-0007",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-one fix login"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "assistant",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "user",
+    "content": "HUMAN-two yes continue"
+   },
+   {
+    "role": "assistant",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "TOOLPLEASE HUMAN-three"
+     }
+    ]
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": true,
+  "session": "sess-0006",
+  "text": "TOOLPLEASE HUMAN-three"
+ }
+}
