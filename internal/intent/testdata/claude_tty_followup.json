@@ -1,0 +1,61 @@
+{
+ "source": "ccx/006",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, cli)",
+  "X-Claude-Code-Session-Id": "sess-0001",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prompt-id": "id-0010",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-tty-first please plan the sprockets"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "Mock answer."
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "HUMAN-tty-second"
+     }
+    ]
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

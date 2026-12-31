@@ -134,6 +134,11 @@ func run() error {
 		return errors.New("cannot connect to UsageFlow; verify the API key, server URL, and network")
 	}
 	p := policyClient{transport: manager, identity: *identity, workflow: *workflow, reserveTokens: float64(*reserve), hold: *hold}
+	// Off unless UsageFlow says otherwise now, so the notice is never missed.
+	prompts := newPromptSender(*serverURL, key)
+	if !prompts.Active() {
+		prompts = nil
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -157,7 +162,7 @@ func run() error {
 		if err != nil {
 			return
 		}
-		runBridge(ctx, ws, path, p, logger)
+		runBridge(ctx, ws, path, p, prompts, logger)
 	})
 	server := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 16 * 1024}
 	defer server.Close()
@@ -168,6 +173,9 @@ func run() error {
 		}
 	}()
 	fmt.Fprintf(os.Stderr, "UsageFlow connected. Policy & usage log: %s\n", logfile.Name())
+	if prompts != nil {
+		fmt.Fprintln(os.Stderr, intentNotice)
+	}
 	fmt.Fprintf(os.Stderr, "Starting native Codex in %s\n", listener.Addr().String())
 	args := []string{"--remote", "ws://" + listener.Addr().String(), "--remote-auth-token-env", tokenEnv}
 	args = append(args, flag.Args()...)
@@ -179,6 +187,7 @@ func run() error {
 	err = tui.Run()
 	cancel()
 	_ = server.Close()
+	prompts.WaitFor(2 * time.Second)
 	// Give the hijacked WebSocket handler a bounded opportunity to stop after TUI exit.
 	deadline := time.Now().Add(3 * time.Second)
 	for active.Load() && time.Now().Before(deadline) {

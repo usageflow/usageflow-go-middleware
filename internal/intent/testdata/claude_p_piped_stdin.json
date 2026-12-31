@@ -1,0 +1,43 @@
+{
+ "source": "ccx/023",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, sdk-cli)",
+  "X-Claude-Code-Session-Id": "sess-0033",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prompt-id": "id-0034",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-piped summarize\nPIPED-FILE-DATA\n"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

@@ -1,0 +1,51 @@
+{
+ "source": "mock capture, Claude Code 2.1.358, screenshot pasted into the prompt",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, cli)",
+  "X-Claude-Code-Session-Id": "sess-0006",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prompt-id": "id-0007",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "[Image #1]"
+     },
+     {
+      "type": "image",
+      "source": {
+       "type": "base64",
+       "media_type": "image/png",
+       "data": "AAAA"
+      }
+     },
+     {
+      "type": "text",
+      "text": "[Image: source: /PLACEHOLDER/shot.png]"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

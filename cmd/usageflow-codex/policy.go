@@ -26,6 +26,7 @@ type policyClient struct {
 type intent struct {
 	Model, Effort, Plan string
 	Quota               *int
+	Session             string // thread id; empty unless session intent is on
 }
 
 type policyDecision struct {
@@ -47,7 +48,8 @@ type allocation struct {
 }
 
 // reserve uses the actual published UsageFlow Vibe socket contract, not an invented HTTP API.
-// No prompt, source, auth credential, or raw Codex message leaves the local bridge.
+// No prompt, source, auth credential, or raw Codex message goes into a reservation. The one
+// thing that sends a prompt is session intent (intent.go), which is opt-in.
 func (p policyClient) reserve(v intent) (*allocation, error) {
 	if v.Model == "" {
 		return nil, errors.New("requested model is unknown")
@@ -59,6 +61,10 @@ func (p policyClient) reserve(v intent) (*allocation, error) {
 		body["quotaUsedPercent"] = *v.Quota
 	}
 	meta := map[string]any{"type": "API_CALL", "method": "CHAT", "url": endpoint, "rawUrl": endpoint, "model": v.Model, "requestedModel": v.Model, "provider": "openai", "clientIP": "internal", "timestamp": time.Now().UTC().Format(time.RFC3339Nano), "headers": map[string]any{}, "queryParams": nil, "pathParams": nil, "body": body, "usageflowRequestId": id}
+	if v.Session != "" {
+		// Ids only. It is how the Console matches a turn to its session's intent.
+		meta["agentTelemetry"] = map[string]any{"version": 1, "client": "codex", "session": v.Session, "root": id}
+	}
 	payload := map[string]any{"alias": p.identity, "amount": p.reserveTokens, "allocationId": id, "metadata": meta, "duration": p.hold.Milliseconds(), "allocationMetadata": map[string]any{"workflowId": p.workflow, "model": v.Model, "requestedModel": v.Model}}
 	reply, err := p.transport.SendAsync(&socket.UsageFlowSocketMessage{Type: "request_for_allocation", Payload: payload})
 	if err != nil {

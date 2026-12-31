@@ -1,0 +1,40 @@
+{
+ "source": "ccx0/004",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, cli)",
+  "X-Claude-Code-Session-Id": "sess-0003",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-nohint-first about sprockets"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": true,
+  "session": "sess-0003",
+  "text": "HUMAN-nohint-first about sprockets"
+ }
+}

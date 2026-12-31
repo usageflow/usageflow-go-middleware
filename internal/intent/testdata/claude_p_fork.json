@@ -1,0 +1,87 @@
+{
+ "source": "cc1/011",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, sdk-cli)",
+  "X-Claude-Code-Session-Id": "sess-0018",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prompt-id": "id-0019",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-first please do it"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "Mock answer."
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": "HUMAN-followup"
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "Mock answer."
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": "HUMAN-resumed"
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "text",
+      "text": "Mock answer."
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "HUMAN-forked"
+     }
+    ]
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"log"
 	"strings"
@@ -8,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/agentflow"
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/intent"
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
 
@@ -33,6 +36,28 @@ type allocation struct {
 	Effort  string
 	Started time.Time
 	once    sync.Once
+
+	// Set only while session intent is on.
+	TurnSession  string // this answer can end a session's first turn
+	TitleSession string // Claude Code's own session title call
+	Spawns       *intent.SpawnReader
+
+	Route    string // the model the workflow chose instead of the requested one
+	Rule     bool   // a usage rule chose it, not the prompt's intent
+	Original []byte // the request as the client sent it, set only when rerouted
+
+	// What the status line says about this request.
+	Session string // set only for the conversation with the person
+	Reason  string // why it was rerouted
+	Refused string // the chosen model that could not be used
+}
+
+// served is the model the request is being sent to.
+func (a *allocation) served() string {
+	if a.Route != "" {
+		return a.Route
+	}
+	return a.Model
 }
 
 // requestShape is the non-content shape of a request: reasoning settings only, never prompts.
@@ -40,6 +65,8 @@ type requestShape struct {
 	Effort         string
 	ThinkingType   string
 	ThinkingBudget int64
+	Flow           *agentflow.Info // session and agent ids; nil unless session intent is on
+	Intent         string          // a label such as "planning"; empty unless the workflow routes by it
 }
 
 // reserve uses the same Vibe socket contract as the Codex bridge, one hold per inference
@@ -51,6 +78,9 @@ func (p policyClient) reserve(model string, shape requestShape) (*allocation, er
 	id := uuid.NewString()
 	endpoint := "vibe:chat:anthropic:" + model
 	body := map[string]any{"identity": p.identity, "source": "claude-code", "granularity": "request"}
+	if shape.Intent != "" {
+		body["intent"] = shape.Intent
+	}
 	if shape.Effort != "" {
 		body["requestedEffort"] = shape.Effort
 	}
@@ -61,6 +91,10 @@ func (p policyClient) reserve(model string, shape requestShape) (*allocation, er
 		body["thinkingBudgetTokens"] = shape.ThinkingBudget
 	}
 	meta := map[string]any{"type": "API_CALL", "method": "CHAT", "url": endpoint, "rawUrl": endpoint, "model": model, "requestedModel": model, "provider": "anthropic", "clientIP": "internal", "timestamp": time.Now().UTC().Format(time.RFC3339Nano), "headers": map[string]any{}, "queryParams": nil, "pathParams": nil, "body": body, "usageflowRequestId": id}
+	if shape.Flow != nil {
+		// Settlement copies this metadata, so it carries the ids too.
+		meta[agentflow.Key] = shape.Flow
+	}
 	payload := map[string]any{"alias": p.identity, "amount": p.reserveTokens, "allocationId": id, "metadata": meta, "duration": p.hold.Milliseconds(), "allocationMetadata": map[string]any{"workflowId": p.workflow, "model": model, "requestedModel": model}}
 	reply, err := p.transport.SendAsync(&socket.UsageFlowSocketMessage{Type: "request_for_allocation", Payload: payload})
 	if err != nil {
@@ -81,7 +115,36 @@ func (p policyClient) reserve(model string, shape requestShape) (*allocation, er
 	if reply.Type == "error" || reply.Error != "" {
 		return nil, errDenied
 	}
-	return &allocation{ID: id, Payload: payload, Model: model, Effort: shape.Effort, Started: time.Now()}, nil
+	route, rule := policyRoute(reply.Payload, shape.Intent)
+	return &allocation{ID: id, Payload: payload, Model: model, Effort: shape.Effort, Started: time.Now(), Route: route, Rule: rule}, nil
+}
+
+// policyRoute is the model Ledger chose for this request: by a usage rule, or
+// else by the prompt's intent. The server only decides; this gateway applies it.
+func policyRoute(reply any, intent string) (model string, rule bool) {
+	var out struct {
+		VibePolicy struct {
+			Intent string `json:"intent"`
+			Action struct {
+				Type   string `json:"type"`
+				Params struct {
+					Model string `json:"model"`
+				} `json:"params"`
+			} `json:"action"`
+		} `json:"vibePolicy"`
+	}
+	data, err := json.Marshal(reply)
+	if err != nil || json.Unmarshal(data, &out) != nil {
+		return "", false
+	}
+	d := out.VibePolicy
+	switch {
+	case d.Action.Type != "ROUTE_MODEL" && d.Action.Type != "DEGRADE":
+		return "", false
+	case d.Intent != "" && d.Intent != intent: // not the label this request carried
+		return "", false
+	}
+	return d.Action.Params.Model, d.Intent == "" && d.Action.Params.Model != ""
 }
 
 var errDenied = errors.New("UsageFlow denied this request")
@@ -117,7 +180,11 @@ func (p policyClient) sendSettle(a *allocation, u usage, status string) {
 		}
 		meta["requestDuration"] = time.Since(a.Started).Milliseconds()
 		meta["requestStatus"] = status
-		if a.Effort != "" {
+		if a.Route != "" { // meter the model that answered, not the one asked for
+			endpoint := "vibe:chat:anthropic:" + a.Route
+			meta["model"], meta["url"], meta["rawUrl"] = a.Route, endpoint, endpoint
+		}
+		if a.Effort != "" && !olderModel(a.Route) {
 			meta["effectiveEffort"] = a.Effort // no policy rewriting yet: effective equals requested
 		}
 		meta["functionCalls"] = []any{map[string]any{"funcName": "anthropic.messages", "filePath": "usageflow-claude/request", "usage": map[string]any{

@@ -1,0 +1,61 @@
+{
+ "source": "cx1/013",
+ "headers": {
+  "x-codex-turn-metadata": "{\"session_id\": \"sess-0037\", \"thread_id\": \"sess-0038\", \"window_number\": 0, \"request_kind\": \"turn\", \"history_initialization\": \"new\", \"parent_thread_id\": \"sess-0037\", \"subagent_kind\": \"thread_spawn\", \"thread_source\": \"subagent\", \"turn_trigger\": \"exec\"}",
+  "x-codex-parent-thread-id": "sess-0037",
+  "x-openai-subagent": "collab_spawn",
+  "session-id": "sess-0037",
+  "originator": "codex_exec",
+  "user-agent": "codex_exec/0.179.0"
+ },
+ "body": {
+  "input": [
+   {
+    "type": "additional_tools",
+    "role": "developer"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "# AGENTS.md instructions for /proj\n<INSTRUCTIONS>PLACEHOLDER</INSTRUCTIONS>"
+     },
+     {
+      "type": "input_text",
+      "text": "<environment_context>PLACEHOLDER</environment_context>"
+     }
+    ]
+   },
+   {
+    "type": "agent_message"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

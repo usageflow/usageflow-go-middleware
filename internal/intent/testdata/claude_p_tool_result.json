@@ -1,0 +1,60 @@
+{
+ "source": "cc1/017",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, sdk-cli)",
+  "X-Claude-Code-Session-Id": "sess-0020",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-1p-request-class": "main",
+  "x-claude-code-prev-tool-durations": "Bash=23",
+  "x-claude-code-prompt-id": "id-0021",
+  "x-claude-code-request-class": "main"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "HUMAN-tool TOOLPLEASE"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "role": "assistant",
+    "content": [
+     {
+      "type": "tool_use"
+     }
+    ]
+   },
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "tool_result"
+     }
+    ]
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

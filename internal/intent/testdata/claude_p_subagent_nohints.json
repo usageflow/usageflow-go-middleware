@@ -1,0 +1,41 @@
+{
+ "source": "cc0/024",
+ "headers": {
+  "User-Agent": "claude-cli/2.1.358 (external, sdk-cli)",
+  "X-Claude-Code-Session-Id": "sess-0025",
+  "X-Stainless-Retry-Count": "0",
+  "x-app": "cli",
+  "x-claude-code-agent-id": "id-0026"
+ },
+ "body": {
+  "messages": [
+   {
+    "role": "user",
+    "content": [
+     {
+      "type": "text",
+      "text": "<system-reminder>PLACEHOLDER</system-reminder>"
+     },
+     {
+      "type": "text",
+      "text": "SUBTASK say ok"
+     }
+    ]
+   },
+   {
+    "role": "system",
+    "content": "PLACEHOLDER"
+   }
+  ],
+  "tools": [
+   {
+    "name": "Tool"
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}

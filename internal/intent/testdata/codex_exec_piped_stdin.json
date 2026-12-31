@@ -1,0 +1,66 @@
+{
+ "source": "cx1/019",
+ "headers": {
+  "x-codex-turn-metadata": "{\"session_id\": \"sess-0040\", \"thread_id\": \"sess-0040\", \"window_number\": 0, \"request_kind\": \"turn\", \"history_initialization\": \"new\", \"thread_source\": \"user\", \"turn_trigger\": \"exec\"}",
+  "session-id": "sess-0040",
+  "originator": "codex_exec",
+  "user-agent": "codex_exec/0.179.0"
+ },
+ "body": {
+  "input": [
+   {
+    "type": "additional_tools",
+    "role": "developer"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "developer",
+    "content": "PLACEHOLDER"
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "# AGENTS.md instructions for /proj\n<INSTRUCTIONS>PLACEHOLDER</INSTRUCTIONS>"
+     },
+     {
+      "type": "input_text",
+      "text": "<environment_context>PLACEHOLDER</environment_context>"
+     }
+    ]
+   },
+   {
+    "type": "message",
+    "role": "user",
+    "content": [
+     {
+      "type": "input_text",
+      "text": "HUMAN-cx-piped\n\n<stdin>\nPIPED-FILE-DATA\n</stdin>"
+     }
+    ]
+   }
+  ]
+ },
+ "want": {
+  "ok": false,
+  "session": "",
+  "text": ""
+ }
+}
