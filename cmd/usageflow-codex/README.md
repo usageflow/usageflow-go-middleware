@@ -55,3 +55,8 @@ The bridge evaluates UsageFlow policy for normal interactive turns. It measures 
 ## Updates
 
 For Homebrew installs, `usageflow-codex` checks once a day for a newer release and asks `Update now? [Y/n]` before starting. Yes runs `brew update` and `brew upgrade`, then restarts with the same arguments. The question is only asked in an interactive terminal. Set `USAGEFLOW_NO_UPDATE_CHECK=1` to turn the check off.
+
+## Tool activity
+
+Each turn reports the tools it ran, for the Console's Tools page: names, ids, sizes and run times,
+never commands, arguments or output. `USAGEFLOW_TOOL_ACTIVITY=0` turns it off.

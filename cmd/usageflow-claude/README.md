@@ -100,3 +100,10 @@ usageflow-claude
 ## Updates
 
 For Homebrew installs, `usageflow-claude` checks once a day for a newer release and asks `Update now? [Y/n]` before starting. Yes runs `brew update` and `brew upgrade`, then restarts with the same arguments. The question is only asked in an interactive terminal. Set `USAGEFLOW_NO_UPDATE_CHECK=1` to turn the check off.
+
+## Tool activity
+
+Each request reports which tools were offered, called and answered, for the Console's Tools page:
+names, ids, sizes and labels, never arguments or results. Shell commands are labelled by what they do
+unless the workflow's admin or `USAGEFLOW_TOOL_INTENT=0` turns that off. `USAGEFLOW_TOOL_ACTIVITY=0`
+turns all of it off.

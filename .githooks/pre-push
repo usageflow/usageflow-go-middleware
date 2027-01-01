@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuses to push a release tag that fails scripts/release-check.sh.
+# Enable once per clone: git config core.hooksPath .githooks
+head=$(git rev-parse HEAD)
+while read -r _ sha ref _; do
+	case "$ref" in refs/tags/v*) ;; *) continue ;; esac
+	case "$sha" in *[!0]*) ;; *) continue ;; esac # deleting a tag
+	if [ "$(git rev-parse "$sha^{commit}")" != "$head" ] || [ -n "$(git status --porcelain)" ]; then
+		echo "RELEASE BLOCKED: check out ${ref#refs/tags/} with a clean tree, then push the tag." >&2
+		exit 1
+	fi
+	"$(git rev-parse --show-toplevel)/scripts/release-check.sh" || exit 1
+done

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/agentflow"
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/intent"
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/toolactivity"
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
 
@@ -45,6 +46,10 @@ type allocation struct {
 	Route    string // the model the workflow chose instead of the requested one
 	Rule     bool   // a usage rule chose it, not the prompt's intent
 	Original []byte // the request as the client sent it, set only when rerouted
+
+	Tools     *toolactivity.Batch // nil when tool activity is off
+	Observed  *observation        // read from the request in the background
+	IntentOff bool                // the workflow has shell command labels turned off
 
 	// What the status line says about this request.
 	Session string // set only for the conversation with the person
@@ -116,7 +121,7 @@ func (p policyClient) reserve(model string, shape requestShape) (*allocation, er
 		return nil, errDenied
 	}
 	route, rule := policyRoute(reply.Payload, shape.Intent)
-	return &allocation{ID: id, Payload: payload, Model: model, Effort: shape.Effort, Started: time.Now(), Route: route, Rule: rule}, nil
+	return &allocation{ID: id, Payload: payload, Model: model, Effort: shape.Effort, Started: time.Now(), Route: route, Rule: rule, IntentOff: intentOff(reply.Payload)}, nil
 }
 
 // policyRoute is the model Ledger chose for this request: by a usage rule, or
@@ -186,6 +191,9 @@ func (p policyClient) sendSettle(a *allocation, u usage, status string) {
 		}
 		if a.Effort != "" && !olderModel(a.Route) {
 			meta["effectiveEffort"] = a.Effort // no policy rewriting yet: effective equals requested
+		}
+		if tools := a.toolTelemetry(u); tools != nil {
+			meta["toolTelemetry"] = tools
 		}
 		meta["functionCalls"] = []any{map[string]any{"funcName": "anthropic.messages", "filePath": "usageflow-claude/request", "usage": map[string]any{
 			"prompt_tokens": u.Input, "completion_tokens": u.Output, "total_tokens": u.total(),

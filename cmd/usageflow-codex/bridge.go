@@ -72,10 +72,11 @@ type bridge struct {
 	pendingFresh   map[string]bool
 	router         *sessionintent.Sender // nil unless the key is a paired one
 	notify         func([]byte) error    // messages the bridge itself adds for the TUI
+	repeats        *repeats              // used only while reading the app-server
 }
 
 func newBridge(ctx context.Context, conn *websocket.Conn, stdin io.Writer, p policyClient, logger *log.Logger) *bridge {
-	b := &bridge{ctx: ctx, conn: conn, stdin: stdin, policy: p, logger: logger, internal: map[string]chan rpc{}, internalPrefix: "uf-" + uuid.NewString() + "-", clientRequests: map[string]string{}, threads: map[string]*threadState{}, active: map[string]*activeTurn{}, pendingFresh: map[string]bool{}}
+	b := &bridge{ctx: ctx, conn: conn, stdin: stdin, policy: p, logger: logger, internal: map[string]chan rpc{}, internalPrefix: "uf-" + uuid.NewString() + "-", clientRequests: map[string]string{}, threads: map[string]*threadState{}, active: map[string]*activeTurn{}, pendingFresh: map[string]bool{}, repeats: newRepeats()}
 	b.notify = b.downstream
 	return b
 }
@@ -277,6 +278,7 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 			return b.reject(r.ID, "server policy could not be applied to this Codex model/effort")
 		}
 	}
+	a.Tools = turnToolBatch(tid)
 	changed := a.Effective.Model != requested.Model || a.Effective.Effort != requested.Effort
 	// A client that names no model would otherwise stay on the last routed one.
 	if changed || state.Routed != nil {
@@ -430,6 +432,18 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 		}
 	}
 	switch r.Method {
+	case "item/started", "item/completed":
+		if v := readItem(r.Params); v != nil {
+			b.observeToolItem(v, r.Method == "item/completed")
+			// Compaction drops earlier outputs from the model's view.
+			if v.Item.Type == "contextCompaction" && r.Method == "item/completed" {
+				b.repeats.forget(v.ThreadID)
+			}
+		}
+	case "thread/reverted":
+		if v := readItem(r.Params); v != nil {
+			b.repeats.forget(v.ThreadID)
+		}
 	case "turn/started":
 		var v struct {
 			ThreadID string `json:"threadId"`
@@ -500,6 +514,7 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 			}
 			b.mu.Unlock()
 			if a != nil {
+				a.Allocation.Tools.finish(v.Turn.Status)
 				d, valid := a.Latest.delta(a.Baseline)
 				if a.SawUsage && !a.InvalidUsage && valid {
 					b.settle(a.Allocation, d, v.Turn.Status)

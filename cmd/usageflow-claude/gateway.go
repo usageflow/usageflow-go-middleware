@@ -17,6 +17,7 @@ import (
 
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/agentflow"
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/intent"
+	"github.com/usageflow/usageflow-go-middleware/v2/internal/toolactivity"
 )
 
 const maxRequestBody = 64 << 20
@@ -30,6 +31,7 @@ type reserver interface {
 // http://127.0.0.1:PORT/<token> through ANTHROPIC_BASE_URL, so the credential Claude Code already
 // holds is forwarded untouched. The token only keeps other local processes from spending the
 // user's UsageFlow allocation. Nothing about prompts, tools or credentials is logged.
+// What is reported about tools is in tools.go.
 //
 // Prompts are read only when session intent is on (see internal/intent), which takes both the
 // account admin and the developer. With prompts nil the gateway reads no message content.
@@ -44,6 +46,7 @@ type gateway struct {
 	stripHints bool // the upstream is not Anthropic and the user did not ask for hint headers
 	refused    refusedModels
 	status     statusBoard
+	tools      toolCollector
 }
 
 func (g *gateway) logf(format string, args ...any) {
@@ -55,7 +58,7 @@ func (g *gateway) logf(format string, args ...any) {
 type allocKey struct{}
 
 func newGateway(upstream *url.URL, token string, pol reserver, rt http.RoundTripper, logger *log.Logger) *gateway {
-	g := &gateway{token: token, pol: pol, log: logger}
+	g := &gateway{token: token, pol: pol, log: logger, tools: newToolCollector()}
 	g.proxy = &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(upstream)
@@ -86,6 +89,7 @@ func newGateway(upstream *url.URL, token string, pol reserver, rt http.RoundTrip
 					g.pol.settle(a, u, status)
 				})
 				m.spawns = a.Spawns
+				m.observeTools(a.Tools)
 				if session := a.TurnSession; session != "" {
 					m.turnEnded = func() { g.prompts.TurnEnded(session) }
 				}
@@ -101,6 +105,9 @@ func newGateway(upstream *url.URL, token string, pol reserver, rt http.RoundTrip
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if a, ok := r.Context().Value(allocKey{}).(*allocation); ok {
 				g.logf("upstream error for %s: %v", a.Model, err)
+				if a.Tools != nil {
+					a.Tools.Partial = true
+				}
 				g.pol.settle(a, usage{}, "upstream_error")
 			} else {
 				g.logf("upstream error %s %s: %v", r.Method, r.URL.Path, err)
@@ -196,6 +203,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				a.Route = ""
 			}
 		}
+		g.tools.watch(a, body, r.Header)
 		r.Body = io.NopCloser(bytes.NewReader(body))
 		r.ContentLength = int64(len(body))
 		r = r.WithContext(context.WithValue(r.Context(), allocKey{}, a))
@@ -329,11 +337,23 @@ type meter struct {
 	stopReason string
 	turnEnded  func()
 	spawns     *intent.SpawnReader // nil unless sub-agents are being named
+
+	tools     *toolactivity.Batch  // nil when tool activity is off
+	stream    *toolactivity.Stream // set for a streamed answer
+	truncated bool                 // the answer was too long to keep whole
 }
 
 func newMeter(rc io.ReadCloser, resp *http.Response, done func(usage, string)) *meter {
 	return &meter{rc: rc, done: done, ok: resp.StatusCode/100 == 2,
 		sse: strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream")}
+}
+
+// observeTools has the answer's tool calls recorded into batch.
+func (m *meter) observeTools(batch *toolactivity.Batch) {
+	m.tools = batch
+	if m.sse && m.ok && batch != nil {
+		m.stream = toolactivity.NewStream(batch, toolactivity.Anthropic)
+	}
 }
 
 func (m *meter) Read(p []byte) (int, error) {
@@ -363,6 +383,18 @@ func (m *meter) finish(complete bool) {
 		}
 		if !m.sse && m.json.Len() > 0 {
 			m.parse(m.json.Bytes())
+			if m.ok && m.tools != nil && complete && !m.truncated {
+				m.tools.JSON(m.json.Bytes(), toolactivity.Anthropic, time.Now())
+			}
+		}
+		if m.stream != nil {
+			m.stream.Finish()
+		}
+		if m.tools != nil && (m.truncated || !m.ok || status == "aborted") {
+			m.tools.Partial = true
+			if m.truncated {
+				m.tools.Dropped++
+			}
 		}
 		m.done(m.u, status)
 		// The turn is over when the client waits for the person again.
@@ -428,8 +460,13 @@ func (m *meter) feed(b []byte) {
 	if !m.sse {
 		if m.json.Len() < 4<<20 {
 			m.json.Write(b)
+		} else {
+			m.truncated = true
 		}
 		return
+	}
+	if m.stream != nil {
+		m.stream.Feed(b)
 	}
 	for len(b) > 0 {
 		i := bytes.IndexByte(b, '\n')

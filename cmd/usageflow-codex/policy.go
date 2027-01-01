@@ -47,6 +47,7 @@ type allocation struct {
 	Effective intent
 	Decision  *policyDecision
 	Started   time.Time
+	Tools     *turnTools // nil when tool activity is off
 }
 
 // reserve uses the actual published UsageFlow Vibe socket contract, not an invented HTTP API.
@@ -238,6 +239,9 @@ func (p policyClient) settle(a *allocation, actual tokens, status string) error 
 	meta["requestDuration"] = time.Since(a.Started).Milliseconds()
 	meta["turnStatus"] = status
 	meta["effectiveEffort"] = a.Effective.Effort
+	if a.Tools != nil {
+		meta["toolTelemetry"] = a.Tools
+	}
 	meta["functionCalls"] = []any{map[string]any{"funcName": "openai.chat", "filePath": "usageflow-codex/turn", "usage": map[string]any{"prompt_tokens": actual.Input, "completion_tokens": actual.Output, "total_tokens": actual.Total, "cached_input_tokens": actual.Cached, "reasoning_tokens": actual.Reasoning}}}
 	payload["metadata"] = meta
 	payload["amount"] = actual.Total
