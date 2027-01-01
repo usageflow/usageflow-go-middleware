@@ -35,7 +35,7 @@ so the Console can match turns to sessions. Nothing is logged here.
 
 When the workflow has intent rules, each prompt you type (at most 2048 bytes) is sent to UsageFlow to be
 labelled before its turn is reserved, and the label can choose the model. Later prompts are labelled only
-if you agreed to that. Codex shows a line naming the model that answers; its footer keeps showing your own
+if you agreed to that. When the model changes, Codex shows `⚠ 1 warning · f2 to view`; press F2 to see which model answered. Its footer keeps showing your own
 choice. A usage rule wins over an intent rule. If labelling fails, or the chosen model is not available in
 Codex, the turn runs on your model.
 
