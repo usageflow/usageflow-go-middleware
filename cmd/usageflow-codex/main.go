@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	sessionintent "github.com/usageflow/usageflow-go-middleware/v2/internal/intent"
 	"github.com/usageflow/usageflow-go-middleware/v2/internal/selfupdate"
 	"github.com/usageflow/usageflow-go-middleware/v2/pkg/socket"
 )
@@ -139,6 +140,9 @@ func run() error {
 	if !prompts.Active() {
 		prompts = nil
 	}
+	router := sessionintent.New(*serverURL, key)
+	router.SetWorkflow(*workflow)
+	router.Active() // learn now whether this workflow routes by intent
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -162,7 +166,7 @@ func run() error {
 		if err != nil {
 			return
 		}
-		runBridge(ctx, ws, path, p, prompts, logger)
+		runBridge(ctx, ws, path, p, prompts, router, logger)
 	})
 	server := http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 16 * 1024}
 	defer server.Close()
@@ -175,6 +179,9 @@ func run() error {
 	fmt.Fprintf(os.Stderr, "UsageFlow connected. Policy & usage log: %s\n", logfile.Name())
 	if prompts != nil {
 		fmt.Fprintln(os.Stderr, intentNotice)
+	}
+	if router.Routing() {
+		fmt.Fprintln(os.Stderr, sessionintent.RoutingNotice)
 	}
 	fmt.Fprintf(os.Stderr, "Starting native Codex in %s\n", listener.Addr().String())
 	args := []string{"--remote", "ws://" + listener.Addr().String(), "--remote-auth-token-env", tokenEnv}
