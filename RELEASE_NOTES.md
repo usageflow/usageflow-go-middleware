@@ -1,6 +1,15 @@
 # Release Notes
 
-## v2.9.0 (Latest)
+## v2.9.1 (Latest)
+
+### Fixes
+
+- `usageflow claude` tabs show their intent and status in Vibe Terminal's sidebar again. The status line added in
+  v2.9.0 kept the terminal's hooks from loading.
+- `usageflow codex` tabs now report to Vibe Terminal's sidebar too. Codex asks you to approve the terminal's hook
+  the first time.
+
+## v2.9.0
 
 ### Features
 
