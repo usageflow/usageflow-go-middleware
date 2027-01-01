@@ -95,12 +95,21 @@ func withStatusLine(args []string) ([]string, string) {
 	if err != nil || slices.ContainsFunc(args, func(a string) bool { return a == "--settings" || strings.HasPrefix(a, "--settings=") }) {
 		return args, ""
 	}
-	settings, err := json.Marshal(map[string]any{"statusLine": map[string]any{
-		"type": "command", "command": "'" + strings.ReplaceAll(exe, "'", `'\''`) + "' statusline"}})
+	values := map[string]any{"statusLine": map[string]any{
+		"type": "command", "command": "'" + strings.ReplaceAll(exe, "'", `'\''`) + "' statusline"}}
+	if hooks := vibeHooks(); hooks != nil {
+		values["hooks"] = hooks
+	}
+	settings, err := json.Marshal(values)
 	if err != nil {
 		return args, ""
 	}
-	return append([]string{"--settings", string(settings)}, args...), configuredStatusLine()
+	added := []string{"--settings", string(settings)}
+	if tickets := vibeSessionFile("claude-tickets.json"); tickets != "" {
+		// --mcp-config takes several values, so another flag must follow it.
+		added = append([]string{"--mcp-config", tickets}, added...)
+	}
+	return append(added, args...), configuredStatusLine()
 }
 
 // configuredStatusLine reads the settings files in Claude Code's order of precedence.

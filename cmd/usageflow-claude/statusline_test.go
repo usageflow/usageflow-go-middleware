@@ -82,6 +82,7 @@ func TestWithStatusLine(t *testing.T) {
 	}
 	defer func() { _ = os.Chdir(wd) }()
 	t.Setenv("CLAUDE_CONFIG_DIR", dir)
+	t.Setenv("VIBE_SOCKET", "")
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(`{"statusLine":{"type":"command","command":"mine"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
