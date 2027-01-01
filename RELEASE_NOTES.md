@@ -1,6 +1,14 @@
 # Release Notes
 
-## v2.9.1 (Latest)
+## v2.10.0 (Latest)
+
+### Features
+
+- **Model by intent** in `usageflow-codex`: a workflow can choose the Codex model from what the prompt asks for.
+  Usage rules still win, and a model Codex cannot run leaves your own. Codex shows `⚠ 1 warning · f2 to view`
+  when the model changes; press F2 to see which one answered. Its footer keeps showing your choice.
+
+## v2.9.1
 
 ### Fixes
 

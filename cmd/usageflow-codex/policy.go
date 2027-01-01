@@ -27,11 +27,13 @@ type intent struct {
 	Model, Effort, Plan string
 	Quota               *int
 	Session             string // thread id; empty unless session intent is on
+	Label               string // what the prompt asks for; empty unless the workflow routes by intent
 }
 
 type policyDecision struct {
 	PolicyID  string `json:"policyId"`
 	TierIndex int    `json:"tierIndex"`
+	Intent    string `json:"intent"` // set when intent routing, not a usage rule, decided
 	Action    struct {
 		Type   string                     `json:"type"`
 		Params map[string]json.RawMessage `json:"params"`
@@ -59,6 +61,9 @@ func (p policyClient) reserve(v intent) (*allocation, error) {
 	body := map[string]any{"identity": p.identity, "source": "codex", "requestedEffort": v.Effort, "subscriptionPlan": v.Plan, "granularity": "turn"}
 	if v.Quota != nil {
 		body["quotaUsedPercent"] = *v.Quota
+	}
+	if v.Label != "" {
+		body["intent"] = v.Label
 	}
 	meta := map[string]any{"type": "API_CALL", "method": "CHAT", "url": endpoint, "rawUrl": endpoint, "model": v.Model, "requestedModel": v.Model, "provider": "openai", "clientIP": "internal", "timestamp": time.Now().UTC().Format(time.RFC3339Nano), "headers": map[string]any{}, "queryParams": nil, "pathParams": nil, "body": body, "usageflowRequestId": id}
 	if v.Session != "" {
@@ -131,6 +136,10 @@ func catalogModel(catalog []modelInfo, name string) (modelInfo, bool) {
 	}
 	return modelInfo{}, false
 }
+
+// byIntent reports a choice made from the prompt's label. It is a preference, so
+// a turn that cannot follow it runs as the developer asked.
+func (d *policyDecision) byIntent() bool { return d.Intent != "" && d.TierIndex < 0 }
 
 // The server is the policy authority. The bridge validates feasibility only.
 // Model routing is part of the published Vibe contract. Effort aliases are optional

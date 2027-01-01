@@ -93,21 +93,51 @@ func (s *Sender) Route(h http.Header, body []byte) (label string) {
 	if done { // a retry of the same request
 		return seen
 	}
-	got, ok := s.classify(truncate(text), followUp)
-	switch {
-	case !ok:
-		label = s.setIntent(session, "")
-	case got == unknown: // "continue", "yes": the work has not changed
-		label = s.intentOf(session)
-	default:
-		label = s.setIntent(session, got)
-	}
+	label = s.relabel(session, text, followUp)
 	s.mu.Lock()
 	if len(s.labelled) < maxSessions {
 		s.labelled[key] = label
 	}
 	s.mu.Unlock()
 	return label
+}
+
+// RouteTyped is Route for a caller that already knows that a person typed text.
+func (s *Sender) RouteTyped(session, text string, followUp bool) string {
+	if !s.Routing() {
+		return ""
+	}
+	if followUp && !s.followUpsAllowed() {
+		return s.setIntent(session, "")
+	}
+	return s.relabel(session, text, followUp)
+}
+
+// Current is the label a session carries into a turn nobody typed.
+func (s *Sender) Current(session string) string {
+	if !s.Routing() {
+		return ""
+	}
+	return s.intentOf(session)
+}
+
+// Implement records that the person approved a plan.
+func (s *Sender) Implement(session string) string {
+	if !s.Routing() {
+		return ""
+	}
+	return s.setIntent(session, "implementation")
+}
+
+func (s *Sender) relabel(session, text string, followUp bool) string {
+	got, ok := s.classify(truncate(text), followUp)
+	switch {
+	case !ok:
+		return s.setIntent(session, "")
+	case got == unknown: // "continue", "yes": the work has not changed
+		return s.intentOf(session)
+	}
+	return s.setIntent(session, got)
 }
 
 func (s *Sender) classify(text string, followUp bool) (string, bool) {

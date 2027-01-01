@@ -31,6 +31,14 @@ UsageFlow, which sends it to Anthropic to label the session and give it a short 
 resumed or forked conversations and `codex exec` runs are not sent. Reservations also carry the thread id,
 so the Console can match turns to sessions. Nothing is logged here.
 
+## Model by intent
+
+When the workflow has intent rules, each prompt you type (at most 2048 bytes) is sent to UsageFlow to be
+labelled before its turn is reserved, and the label can choose the model. Later prompts are labelled only
+if you agreed to that. When the model changes, Codex shows `⚠ 1 warning · f2 to view`; press F2 to see which model answered. Its footer keeps showing your own
+choice. A usage rule wins over an intent rule. If labelling fails, or the chosen model is not available in
+Codex, the turn runs on your model.
+
 ## Build from source
 
 From the repository root, build and install both commands to the same Go binary directory:

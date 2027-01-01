@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	sessionintent "github.com/usageflow/usageflow-go-middleware/v2/internal/intent"
 )
 
 type rpc struct {
@@ -40,7 +41,12 @@ type threadState struct {
 	Total                   tokens
 	BaselineKnown           bool
 	Fresh                   bool // new interactive thread that has had no turn: only then is a prompt the first
+	Side                    bool // a title or other side thread: its turns are not typed
+	// Routed is set while the app-server holds a model or effort that UsageFlow
+	// chose in place of the developer's.
+	Routed *routed
 }
+type routed struct{ From, To intent }
 type activeTurn struct {
 	Allocation                  *allocation
 	ThreadID, TurnID, RequestID string
@@ -64,10 +70,14 @@ type bridge struct {
 	prompts        *promptSender // nil unless session classification is on
 	tui            bool          // the client said it is the interactive Codex TUI
 	pendingFresh   map[string]bool
+	router         *sessionintent.Sender // nil unless the key is a paired one
+	notify         func([]byte) error    // messages the bridge itself adds for the TUI
 }
 
 func newBridge(ctx context.Context, conn *websocket.Conn, stdin io.Writer, p policyClient, logger *log.Logger) *bridge {
-	return &bridge{ctx: ctx, conn: conn, stdin: stdin, policy: p, logger: logger, internal: map[string]chan rpc{}, internalPrefix: "uf-" + uuid.NewString() + "-", clientRequests: map[string]string{}, threads: map[string]*threadState{}, active: map[string]*activeTurn{}, pendingFresh: map[string]bool{}}
+	b := &bridge{ctx: ctx, conn: conn, stdin: stdin, policy: p, logger: logger, internal: map[string]chan rpc{}, internalPrefix: "uf-" + uuid.NewString() + "-", clientRequests: map[string]string{}, threads: map[string]*threadState{}, active: map[string]*activeTurn{}, pendingFresh: map[string]bool{}}
+	b.notify = b.downstream
+	return b
 }
 
 func (b *bridge) upstream(data []byte) error {
@@ -249,6 +259,7 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 	}
 	requested.Plan = plan
 	requested.Quota = b.quota()
+	requested.Label = b.label(tid, state, r.Params)
 	a, err := b.policy.reserve(requested)
 	if err != nil {
 		return b.reject(r.ID, err.Error())
@@ -258,12 +269,17 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 		if err == nil {
 			err = a.apply(catalog)
 		}
-		if err != nil {
+		switch {
+		case err != nil && a.Decision.byIntent():
+			b.logger.Printf("allocation=%s intent=%s not applied, running the requested model: %v", a.ID, a.Decision.Intent, err)
+		case err != nil:
 			b.settle(a, tokens{}, "transform_rejected")
 			return b.reject(r.ID, "server policy could not be applied to this Codex model/effort")
 		}
 	}
-	if a.Effective.Model != requested.Model || a.Effective.Effort != requested.Effort {
+	changed := a.Effective.Model != requested.Model || a.Effective.Effort != requested.Effort
+	// A client that names no model would otherwise stay on the last routed one.
+	if changed || state.Routed != nil {
 		if a.Effective.Model != "" {
 			setString(params, "model", a.Effective.Model)
 		}
@@ -286,6 +302,13 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 	}
 	b.mu.Lock()
 	b.active[tid] = &activeTurn{Allocation: a, ThreadID: tid, RequestID: key(r.ID), Baseline: state.Total, Latest: state.Total}
+	if t := b.threads[tid]; t != nil {
+		// Set before forwarding: the app-server's echo can arrive at once.
+		t.Routed = nil
+		if changed {
+			t.Routed = &routed{From: requested, To: a.Effective}
+		}
+	}
 	b.mu.Unlock()
 	q := "unknown"
 	if requested.Quota != nil {
@@ -302,6 +325,9 @@ func (b *bridge) handleTurn(r rpc, data []byte) error {
 	}
 	if state.Fresh {
 		b.prompts.offer(tid, r.Params)
+	}
+	if changed && b.tui {
+		b.announce(tid, a)
 	}
 	return nil
 }
@@ -363,6 +389,8 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 				} else if b.pendingFresh[k] && res.Thread.Source == "user" && res.Thread.Forked == "" && res.Thread.Parent == "" {
 					prior.Fresh = true
 				}
+				prior.Side = res.Thread.Parent != "" || (res.Thread.Source != "" && res.Thread.Source != "user") ||
+					(method == "thread/start" && !b.pendingFresh[k])
 				delete(b.pendingFresh, k)
 				prior.Model = res.Model
 				prior.Provider = res.Provider
@@ -389,8 +417,8 @@ func (b *bridge) processUpstream(data []byte) (bool, error) {
 						a.TurnID = v.Turn.ID
 					}
 					if t := b.threads[tid]; t != nil {
-						t.Model = a.Allocation.Effective.Model
-						t.Effort = a.Allocation.Effective.Effort
+						t.Model = a.Allocation.Requested.Model
+						t.Effort = a.Allocation.Requested.Effort
 					}
 				}
 				break
@@ -499,7 +527,7 @@ func (b *bridge) readUpstream(stdout io.Reader) error {
 			return err
 		}
 		if forward {
-			if err := b.downstream(data); err != nil {
+			if err := b.downstream(b.restore(data)); err != nil {
 				return err
 			}
 		}
@@ -555,6 +583,11 @@ func (b *bridge) observeClient(r rpc) {
 		if b.tui && hasID(r.ID) && rawString(params["threadSource"]) == "user" && string(params["ephemeral"]) != "true" {
 			b.pendingFresh[key(r.ID)] = true
 		}
+	case "thread/settings/update":
+		// The developer is choosing a model: the echo of it is theirs.
+		if t := b.threads[rawString(params["threadId"])]; t != nil && (rawString(params["model"]) != "" || !absent(params["collaborationMode"])) {
+			t.Routed = nil
+		}
 	case "review/start", "thread/compact/start", "thread/inject_items":
 		if t := b.threads[rawString(params["threadId"])]; t != nil {
 			t.Fresh = false
@@ -562,7 +595,7 @@ func (b *bridge) observeClient(r rpc) {
 	}
 }
 
-func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p policyClient, prompts *promptSender, logger *log.Logger) {
+func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p policyClient, prompts *promptSender, router *sessionintent.Sender, logger *log.Logger) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer conn.Close()
@@ -585,7 +618,7 @@ func runBridge(ctx context.Context, conn *websocket.Conn, binary string, p polic
 		return
 	}
 	b := newBridge(ctx, conn, stdin, p, logger)
-	b.prompts = prompts
+	b.prompts, b.router = prompts, router
 	done := make(chan error, 2)
 	go func() { done <- b.readUpstream(stdout) }()
 	go func() { done <- b.readClient() }()
