@@ -1,6 +1,6 @@
 # Release Notes
 
-## Unreleased
+## v2.9.0 (Latest)
 
 ### Features
 
@@ -12,7 +12,7 @@
 - **Usage rules now switch the model** in `usageflow-claude`. Earlier releases ignored them, so anyone with a
   "route to model" rule will start seeing it applied.
 
-## v2.7.0 (Latest)
+## v2.7.0
 
 ### Features
 
